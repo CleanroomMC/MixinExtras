@@ -18,6 +18,7 @@ import org.spongepowered.asm.mixin.transformer.ext.IExtension;
 import org.spongepowered.asm.mixin.transformer.ext.IExtensionRegistry;
 import org.spongepowered.asm.mixin.transformer.ext.ITargetClassContext;
 import org.spongepowered.asm.mixin.transformer.ext.extensions.ExtensionCheckClass;
+import org.spongepowered.asm.service.MixinService;
 
 import java.lang.annotation.Annotation;
 import java.util.*;
@@ -141,7 +142,7 @@ public class MixinInternals {
     public static void registerInjector(String annotationType, Class<?> type) {
         Class<?> clazz;
         try {
-            clazz = Class.forName(annotationType);
+            clazz = MixinService.getService().getClassProvider().findClass(annotationType, false);
         } catch (ClassNotFoundException e) {
             throw new RuntimeException("Could not find injector annotation, please report to LlamaLad7!", e);
         }

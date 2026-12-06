@@ -13,8 +13,12 @@ import org.objectweb.asm.Opcodes;
 import org.objectweb.asm.Type;
 import org.objectweb.asm.commons.InstructionAdapter;
 import org.objectweb.asm.tree.ClassNode;
+import org.spongepowered.asm.service.MixinService;
 
+import java.lang.invoke.MethodHandles;
+import java.lang.reflect.Method;
 import java.util.HashMap;
+import java.util.Set;
 import java.util.Map;
 import java.util.function.Consumer;
 
@@ -34,7 +38,10 @@ public class LocalRefClassGenerator {
         if (owner != null) {
             return owner;
         }
-        owner = IMPL_PACKAGE + '/' + StringUtils.substringAfterLast(refInterface.getName(), ".") + "Impl"
+        Set<String> interfaces = MixinExtrasService.getInstance().getAllClassNamesAtLeast(refInterface.getName(), MixinExtrasVersion.V0_2_0_BETA_5);
+        Class<?> host = host(interfaces);
+        String pkg = host == null ? IMPL_PACKAGE : StringUtils.substringBeforeLast(host.getName(), ".").replace('.', '/');
+        owner = pkg + '/' + StringUtils.substringAfterLast(refInterface.getName(), ".") + "Impl"
                 + (generation == 1 ? "" : "$" + generation);
         String desc = type.getDescriptor();
         String innerDesc = desc.length() == 1 ? desc : Type.getDescriptor(Object.class);
@@ -48,16 +55,51 @@ public class LocalRefClassGenerator {
                 Type.getInternalName(Object.class),
                 null
         );
-        generateClass(node, owner, innerDesc, refInterface.getName());
-        ClassGenUtils.defineClass(node, GeneratedImplDummy.getLookup());
+        generateClass(node, owner, innerDesc, refInterface.getName(), interfaces);
+        ClassGenUtils.defineClass(node, host == null ? GeneratedImplDummy.getLookup() : lookupIn(host));
         return owner;
     }
 
-    private static void generateClass(ClassNode node, String owner, String innerDesc, String interfaceName) {
+    private static Class<?> host(Set<String> interfaces) {
+        Class<?> host = null;
+        ClassLoader loader = GeneratedImplDummy.class.getClassLoader();
+        for (String name : interfaces) {
+            Class<?> itf;
+            try {
+                itf = MixinService.getService().getClassProvider().findClass(name, false);
+            } catch (ClassNotFoundException e) {
+                throw new RuntimeException("Could not find " + name + "! Please report to it to Cleanroom!", e);
+            }
+            if (!visible(loader, itf)) {
+                host = itf;
+                loader = itf.getClassLoader();
+            }
+        }
+        return host;
+    }
+
+    private static boolean visible(ClassLoader loader, Class<?> clazz) {
+        try {
+            return Class.forName(clazz.getName(), false, loader) == clazz;
+        } catch (ClassNotFoundException e) {
+            return false;
+        }
+    }
+
+    private static MethodHandles.Lookup lookupIn(Class<?> host) {
+        try {
+            Method privateLookupIn = MethodHandles.class.getMethod("privateLookupIn", Class.class, MethodHandles.Lookup.class);
+            return (MethodHandles.Lookup) privateLookupIn.invoke(null, host, MethodHandles.lookup());
+        } catch (ReflectiveOperationException e) {
+            throw new RuntimeException("Could not get a lookup in " + host + "! Please report to LlamaLad7!", e);
+        }
+    }
+
+    private static void generateClass(ClassNode node, String owner, String innerDesc, String interfaceName, Set<String> interfaces) {
         Type objectType = ASMUtils.OBJECT_TYPE;
         Type innerType = Type.getType(innerDesc);
 
-        for (String name : MixinExtrasService.getInstance().getAllClassNamesAtLeast(interfaceName, MixinExtrasVersion.V0_2_0_BETA_5)) {
+        for (String name : interfaces) {
             node.interfaces.add(name.replace('.', '/'));
         }
         node.visitField(Opcodes.ACC_PRIVATE, "value", innerDesc, null, null);

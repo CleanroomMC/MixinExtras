@@ -18,6 +18,7 @@ import org.objectweb.asm.Type;
 import org.spongepowered.asm.mixin.injection.InjectionPoint;
 import org.spongepowered.asm.mixin.injection.struct.InjectionInfo;
 import org.spongepowered.asm.mixin.transformer.ext.IExtension;
+import org.spongepowered.asm.service.MixinService;
 
 import java.lang.reflect.Field;
 import java.util.*;
@@ -280,7 +281,7 @@ public class MixinExtrasServiceImpl implements MixinExtrasService {
     private MixinExtrasVersion getBetaVersion(String packageName) {
         String bootstrapClassName = packageName + ".MixinExtrasBootstrap";
         try {
-            Class<?> bootstrapClass = Class.forName(bootstrapClassName);
+            Class<?> bootstrapClass = MixinService.getService().getClassProvider().findClass(bootstrapClassName, true);
             Field versionField = bootstrapClass.getDeclaredField("VERSION");
             versionField.setAccessible(true);
             String versionName = (String) versionField.get(null);
